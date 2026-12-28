@@ -1,0 +1,658 @@
+name: Build APK
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the project the first time
+        run: |
+          if [ ! -f app/build.gradle ]; then
+          mkdir -p tools app/src/main/assets app/src/main/res/values app/src/main/res/drawable app/src/main/java/com/khelnagar/app
+          cat > settings.gradle <<'KHEL_END'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'KhelNagar'
+          include ':app'
+          KHEL_END
+          cat > build.gradle <<'KHEL_END'
+          plugins { id 'com.android.application' version '8.7.3' apply false }
+          KHEL_END
+          cat > gradle.properties <<'KHEL_END'
+          org.gradle.jvmargs=-Xmx2g
+          android.useAndroidX=true
+          KHEL_END
+          cat > .gitignore <<'KHEL_END'
+          .gradle/
+          build/
+          local.properties
+          .idea/
+          *.jks
+          password.txt
+          KEYSTORE_*.txt
+          KHEL_END
+          cat > README.md <<'KHEL_END'
+          # Khel Nagar
+
+          Learning games for class 2 children. The whole app is one page: `app/src/main/assets/index.html`.
+
+          The finished APK comes from the GitHub build below.
+
+          ## Build the APK on GitHub
+
+          1. Make a new repository on GitHub. Private is best.
+          2. Upload everything in this folder, including the `.github` folder. The files must sit at the top of the repository, not inside another folder.
+          3. Open the **Actions** tab and choose **Build APK**. It starts by itself after the upload; if not, press **Run workflow**.
+          4. When it shows a green tick, open that run and download **KhelNagar-apk** at the bottom. Unzip it to get `KhelNagar.apk`.
+
+          If **Build APK** is not in the Actions tab, the `.github` folder was not uploaded. Choose **Add file > Create new file**, name it `.github/workflows/build-apk.yml`, and paste in the text of that file from this folder.
+
+          ## Add the update key (do this before sharing the app)
+
+          Without it, a new version cannot install over the old one, and removing the old one erases the child's progress.
+
+          In the repository open **Settings > Secrets and variables > Actions > New repository secret** and add two secrets. Both values are in `Khel-Nagar-update-key.zip`:
+
+          - `KEYSTORE_BASE64`: all the text in `KEYSTORE_BASE64.txt`
+          - `KEYSTORE_PASSWORD`: the password in `password.txt`
+
+          Never upload the key files themselves to the repository.
+
+          ## Android Studio
+
+          Choose **Open**, pick this folder, then **Build > Generate App Bundles or APKs > Generate APKs**.
+
+          ## New versions
+
+          Change `index.html`, then add 1 to `versionCode` in `app/build.gradle`.
+          KHEL_END
+          cat > app/build.gradle <<'KHEL_END'
+          plugins { id 'com.android.application' }
+
+          def keyFile = System.getenv('KEYSTORE_FILE')
+
+          android {
+              namespace 'com.khelnagar.app'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.khelnagar.app'
+                  minSdk 23
+                  targetSdk 34
+                  versionCode 2        // add 1 for every new version
+                  versionName '1.1'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+              }
+              signingConfigs {
+                  if (keyFile) {
+                      own {
+                          storeFile file(keyFile)
+                          storePassword System.getenv('KEYSTORE_PASSWORD')
+                          keyAlias 'khel'
+                          keyPassword System.getenv('KEYSTORE_PASSWORD')
+                      }
+                  }
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      signingConfig keyFile ? signingConfigs.own : signingConfigs.debug
+                  }
+              }
+              lint { checkReleaseBuilds false }
+          }
+          KHEL_END
+          cat > app/src/main/AndroidManifest.xml <<'KHEL_END'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+          <application android:label="Khel Nagar" android:icon="@drawable/ic" android:theme="@style/T" android:allowBackup="true">
+          <activity android:name=".Main" android:exported="true" android:screenOrientation="portrait" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|screenLayout|smallestScreenSize">
+          <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+          </activity></application></manifest>
+          KHEL_END
+          cat > app/src/main/res/values/s.xml <<'KHEL_END'
+          <resources><style name="T" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:statusBarColor">#ff8ed8ee</item><item name="android:navigationBarColor">#ff1d2a4d</item><item name="android:windowLightStatusBar">true</item><item name="android:windowBackground">@color/sky</item></style><color name="sky">#ff8ed8ee</color></resources>
+          KHEL_END
+          cat > app/src/main/res/drawable/ic.xml <<'KHEL_END'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+          <path android:fillColor="#8ed8ee" android:pathData="M24,0h60a24,24 0,0 1,24 24v60a24,24 0,0 1,-24 24h-60a24,24 0,0 1,-24 -24v-60a24,24 0,0 1,24 -24z"/>
+          <path android:fillColor="#ffc22e" android:pathData="M73,24a11,11 0,1 0,22 0a11,11 0,1 0,-22 0z"/>
+          <path android:fillColor="#5db56b" android:pathData="M0,74q30,-14 108,-4v14q0,24 -24,24h-60q-24,0 -24,-24z"/>
+          <path android:fillColor="#ffffff" android:pathData="M22,52l8,-20h48l8,20z"/>
+          <path android:fillColor="#e4572e" android:pathData="M22,52l8,-20h10l-4,20zM49,52l1,-20h9l1,20zM74,52l-4,-20h8l8,20z"/>
+          <path android:fillColor="#f7d9a8" android:pathData="M27,52h54v36h-54z"/>
+          <path android:fillColor="#9c5a2b" android:pathData="M24,68h60v20h-60z"/>
+          <path android:fillColor="#b83f1c" android:pathData="M22,52q5,8 11,0q5,8 10,0q6,8 11,0q5,8 11,0q5,8 10,0q6,8 11,0z"/>
+          <path android:fillColor="#ffc22e" android:pathData="M54,66l3.6,7.6l8.4,1l-6.2,5.8l1.7,8.3l-7.5,-4.2l-7.5,4.2l1.7,-8.3l-6.2,-5.8l8.4,-1z"/>
+          </vector>
+          KHEL_END
+          cat > app/src/main/java/com/khelnagar/app/Main.java <<'KHEL_END'
+          package com.khelnagar.app;
+          import android.app.Activity;
+          import android.media.AudioManager;
+          import android.os.Bundle;
+          import android.speech.tts.TextToSpeech;
+          import android.webkit.*;
+          import java.util.Locale;
+          public class Main extends Activity {
+            WebView w; TextToSpeech tts; volatile boolean ready;
+            @Override public void onCreate(Bundle b) {
+              super.onCreate(b);
+              setVolumeControlStream(AudioManager.STREAM_MUSIC);
+              tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() { public void onInit(int s) { ready = s == TextToSpeech.SUCCESS; if (ready) tts.setSpeechRate(0.85f); } });
+              w = new WebView(this);
+              w.setBackgroundColor(0xff8ed8ee);
+              WebSettings s = w.getSettings();
+              s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setTextZoom(100);
+              w.setWebViewClient(new WebViewClient() { @Override public boolean shouldOverrideUrlLoading(WebView v, String u) { return true; } });
+              w.addJavascriptInterface(new Voice(), "AndroidTTS");
+              setContentView(w);
+              w.loadUrl("file:///android_asset/index.html");
+            }
+            public class Voice {
+              @JavascriptInterface public void speak(String t, String lang, boolean flush) {
+                if (!ready) return;
+                int q = flush ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+                Locale l = Locale.forLanguageTag(lang);
+                if (tts.isLanguageAvailable(l) < TextToSpeech.LANG_AVAILABLE) { if (flush) tts.stop(); return; }
+                tts.setLanguage(l); tts.speak(t, q, null, "k");
+              }
+              @JavascriptInterface public void stop() { if (ready) tts.stop(); }
+            }
+            @Override public void onBackPressed() {
+              w.evaluateJavascript("window.appBack?appBack():'exit'", new ValueCallback<String>() { public void onReceiveValue(String r) { if (r == null || r.contains("exit") || r.equals("null")) finish(); } });
+            }
+            @Override protected void onPause() { super.onPause(); if (ready) tts.stop(); w.onPause(); }
+            @Override protected void onResume() { super.onResume(); w.onResume(); }
+            @Override protected void onDestroy() { if (tts != null) tts.shutdown(); w.destroy(); super.onDestroy(); }
+          }
+          KHEL_END
+          cat > tools/fonts.py <<'KHEL_END'
+          # Puts the fonts inside index.html so the app looks right offline. Safe to run again.
+          import base64, io, re, tarfile, json, urllib.request
+          F = [('Andika', 'andika', 'latin', (400, 700), ''),
+               ('Baloo 2', 'baloo-2', 'latin', (600, 800), 'U+0-2FF,U+2000-206F,U+20B9'),
+               ('Baloo 2', 'baloo-2', 'devanagari', (600, 800), 'U+900-97F,U+200C-200D,U+20B9,U+25CC'),
+               ('Baloo Bhai 2', 'baloo-bhai-2', 'gujarati', (600, 800), 'U+964-965,U+A80-AFF,U+200C-200D,U+25CC')]
+          P = 'app/src/main/assets/index.html'
+          s = open(P, encoding='utf-8').read()
+          if 'googleapis' in s:
+              get = lambda u: urllib.request.urlopen(u, timeout=60).read()
+              tars, css = {}, ''
+              for fam, pkg, sub, weights, rng in F:
+                  if pkg not in tars:
+                      url = json.loads(get('https://registry.npmjs.org/@fontsource/%s/latest' % pkg))['dist']['tarball']
+                      tars[pkg] = tarfile.open(fileobj=io.BytesIO(get(url)))
+                  for w in weights:
+                      data = tars[pkg].extractfile('package/files/%s-%s-%d-normal.woff2' % (pkg, sub, w)).read()
+                      css += "@font-face{font-family:'%s';font-weight:%d;src:url(data:font/woff2;base64,%s) format('woff2');%s}\n" % (fam, w, base64.b64encode(data).decode(), 'unicode-range:' + rng if rng else '')
+              s = re.sub(r'<link [^>]*(googleapis|gstatic)[^>]*>\n', '', s).replace('<style>', '<style>\n' + css, 1)
+              open(P, 'w', encoding='utf-8').write(s)
+              print('fonts added')
+          KHEL_END
+          cat > app/src/main/assets/index.html <<'KHEL_END'
+          <!DOCTYPE html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Khel Nagar</title>
+          <meta name="claude:search" content="A learning game app for children of 5 to 7 years, about class 2 level, set in a small illustrated town. Seventeen short games cover sums, money, tables, clock, spelling, sentence making, word matching, memory, patterns, attention, waste sorting, road crossing and good habits. Levels rise automatically, stars make the town grow, help text comes in Hindi, Gujarati or Marathi, and parents get a progress page.">
+          <link rel="preconnect" href="https://fonts.googleapis.com">
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+          <link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Baloo+2:wght@600;800&family=Baloo+Bhai+2:wght@600;800&display=swap" rel="stylesheet">
+          <style>
+          :root{color-scheme:light;--sky:#8ed8ee;--sky2:#d9f3ee;--hill:#8fcf9a;--grass:#5db56b;--road:#5a5f73;--card:#fff;--ink:#1d2a4d;--soft:#53607f;--line:#1d2a4d22;--field:#eaf4f7;--sun:#ffc22e;--win:#fff3c4;
+          --bazaar:#c4421c;--library:#2f5fc4;--garden:#23804a;--chowk:#7b3fa8;--ok:#1d8a4e;--no:#c8372d}
+          @media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--sky:#17214a;--sky2:#34407a;--hill:#24505a;--grass:#1f5f4a;--road:#343a52;--card:#232d55;--ink:#f4f1e4;--soft:#bcc4e2;--line:#ffffff2b;--field:#1a2347;--sun:#f6efcf;--win:#ffd25e;--ok:#5bd792;--no:#ff9a8f}}
+          :root[data-theme=dark]{color-scheme:dark;--sky:#17214a;--sky2:#34407a;--hill:#24505a;--grass:#1f5f4a;--road:#343a52;--card:#232d55;--ink:#f4f1e4;--soft:#bcc4e2;--line:#ffffff2b;--field:#1a2347;--sun:#f6efcf;--win:#ffd25e;--ok:#5bd792;--no:#ff9a8f}
+          *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+          html,body{height:100%}
+          body{margin:0;background:var(--sky);color:var(--ink);font:17px/1.45 Andika,"Baloo 2","Baloo Bhai 2",system-ui,sans-serif;touch-action:manipulation;-webkit-user-select:none;user-select:none;overflow:hidden;display:flex;flex-direction:column}
+          h1,h2,h3,.t{font-family:"Baloo 2","Baloo Bhai 2",Andika,sans-serif;font-weight:800;line-height:1.08;margin:0}
+          .h{font-family:"Baloo 2","Baloo Bhai 2",sans-serif;font-weight:600;color:var(--soft);line-height:1.3}
+          p{margin:0}button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;padding:0}
+          button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:4px solid var(--sun);outline-offset:2px}
+          [hidden]{display:none!important}
+          .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:8px 24px;border-radius:16px;background:var(--a,#2f5fc4);color:#fff;font:800 20px/1.1 "Baloo 2","Baloo Bhai 2",sans-serif;box-shadow:0 5px 0 #0003}
+          .btn:active{transform:translateY(4px);box-shadow:0 1px 0 #0003}.btn.q{background:var(--field);color:var(--ink)}
+          @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+          </style>
+          </head>
+          <body>
+
+          <style>
+          #bar{display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 14px 8px;width:100%;max-width:680px;margin:0 auto;flex:none}
+          #bar .t{flex:1;font-size:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+          .rb{width:48px;height:48px;border-radius:15px;background:var(--card);display:grid;place-items:center;flex:none;box-shadow:0 3px 0 #0002}.rb svg{width:26px;height:26px}
+          .pill{display:flex;align-items:center;gap:6px;height:48px;padding:0 13px;border-radius:15px;background:var(--card);font:800 20px/1 "Baloo 2",sans-serif;flex:none;box-shadow:0 3px 0 #0002}.pill svg{width:22px;height:22px}
+          </style>
+          <header id="bar">
+            <button class="rb" id="back" aria-label="Back" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5l-7 7 7 7"/></svg></button>
+            <h1 class="t" id="title">Khel Nagar</h1>
+            <span class="pill" aria-label="Stars"><svg viewBox="0 0 24 24"><path fill="#ffb400" d="M12 2l3 6.6 7 .8-5.200 4.900 1.400 7.100L12 17.900 5.800 21.400l1.400-7.100L2 9.400l7-.8z"/></svg><span id="starN">0</span></span>
+            <button class="rb" id="parBtn" aria-label="Parents: progress and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.500" stroke-linecap="round"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg></button>
+          </header>
+
+          <style>
+          #home{flex:1;overflow:hidden auto;display:flex;flex-direction:column}
+          #town{flex:1 0 auto;display:flex;justify-content:center;align-items:flex-end;overflow:hidden;background:linear-gradient(var(--sky),var(--sky2) 60%)}
+          #town svg{display:block;width:100%;max-width:560px;overflow:visible}
+          .pl{cursor:pointer}.pl:active{opacity:.85}.pl:focus-visible{outline:none}.pl:focus-visible .sg{stroke:var(--sun);stroke-width:5}
+          .sgt{font:800 19px "Baloo 2","Baloo Bhai 2",sans-serif;fill:#fff;text-anchor:middle}
+          .gift{display:none}.gift.on{display:block}
+          .sway{transform-box:fill-box;transform-origin:50% 100%;animation:sway 4s ease-in-out infinite alternate}@keyframes sway{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}
+          #today{background:var(--grass);padding:14px 16px max(18px,env(safe-area-inset-bottom));color:#fff}
+          #today>div{max-width:560px;margin:0 auto;background:var(--card);color:var(--ink);border-radius:22px;padding:14px 16px 16px}
+          #today h2{font-size:22px}
+          .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 12px}
+          .steps i{height:14px;border-radius:7px;background:var(--field);box-shadow:inset 0 0 0 2px var(--line)}.steps i.on{background:var(--c);box-shadow:none}
+          .rowb{display:flex;gap:12px;align-items:center;justify-content:space-between}
+          </style>
+          <main id="home">
+           <div id="town">
+           <svg viewBox="0 0 390 420" role="group" aria-label="Town map: choose a place to play">
+            <circle cx="318" cy="52" r="30" fill="var(--sun)"/>
+            <g fill="#fff" opacity=".75"><path d="M40 70q4-20 24-16 10-18 30-6 22-2 20 22z"/><path d="M196 44q3-14 17-11 8-12 22-4 15-1 14 15z"/></g>
+            <path d="M-600 215Q-300 110-60 190 70 110 190 180 300 120 440 185 700 100 1000 210V430H-600z" fill="var(--hill)"/>
+            <path d="M-600 250Q-200 205 100 240T500 232 1000 250V640H-600z" fill="var(--grass)"/>
+            <path d="M-600 372Q-200 352 120 352T500 340 1000 352V420Q600 392 390 396T-600 424z" fill="var(--road)"/>
+            <path d="M-600 398Q-200 380 120 378T500 368 1000 380" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="20 16" opacity=".8"/>
+            <g class="gift" data-g="1"><g class="sway"><path d="M182 262v-34h8v34z" fill="#7a4a26"/><circle cx="186" cy="212" r="24" fill="#2c8f4c"/><circle cx="178" cy="204" r="13" fill="#49ad62"/></g></g>
+            <g class="gift" data-g="4"><path d="M8 96l18-20 18 20-18 26z" fill="#e4572e"/><path d="M26 76v46M8 96h36" stroke="#fff" stroke-width="2"/><path d="M26 122q-8 22 6 40t-4 40" stroke="var(--ink)" stroke-width="1.500" fill="none"/></g>
+
+            <g class="pl" data-a="garden" tabindex="0" role="button" aria-label="Focus Garden">
+             <g class="sway"><path d="M66 226v-60h16v60z" fill="#7a4a26"/><circle cx="50" cy="146" r="30" fill="#1f7a42"/><circle cx="98" cy="146" r="32" fill="#1f7a42"/><circle cx="74" cy="122" r="36" fill="#2f9a56"/><circle cx="62" cy="110" r="17" fill="#4fb873"/><g fill="#ff8f3a"><circle cx="48" cy="150" r="6"/><circle cx="84" cy="138" r="6"/><circle cx="104" cy="154" r="6"/><circle cx="76" cy="108" r="6"/></g></g>
+             <g fill="#f5e6c4" stroke="#c9ae78" stroke-width="2"><path d="M14 226v-26l6-7 6 7v26zM34 226v-26l6-7 6 7v26zM102 226v-26l6-7 6 7v26zM122 226v-26l6-7 6 7v26z"/><path d="M10 206h40v7H10zM98 206h42v7H98z"/></g>
+             <rect class="sg" x="6" y="226" width="140" height="32" rx="9" fill="var(--garden)"/><text class="sgt" x="76" y="249">Focus Garden</text>
+            </g>
+            <g class="pl" data-a="library" tabindex="0" role="button" aria-label="Word Library">
+             <path d="M222 124l78-44 78 44z" fill="#23468f"/><path d="M300 80l78 44h-30z" fill="#19356f"/><rect x="230" y="124" width="140" height="104" fill="#f3ead6"/><rect x="342" y="124" width="28" height="104" fill="#d9cba9"/>
+             <g fill="#fff" stroke="#cbbb95" stroke-width="2"><rect x="238" y="130" width="13" height="96"/><rect x="336" y="130" width="13" height="96"/></g>
+             <path d="M300 96q-10-7-20-3v17q10-4 20 3 10-7 20-3V93q-10-4-20 3z" fill="#fff"/><path d="M300 96v17" stroke="#23468f" stroke-width="2"/>
+             <g fill="var(--win)" stroke="#8a6b3a" stroke-width="3"><rect x="258" y="140" width="24" height="30" rx="3"/><rect x="306" y="140" width="24" height="30" rx="3"/></g>
+             <path d="M280 228v-34q0-12 14-12t14 12v34z" fill="#8a4b24"/><circle cx="302" cy="208" r="2.500" fill="#ffc22e"/>
+             <rect class="sg" x="230" y="226" width="140" height="32" rx="9" fill="var(--library)"/><text class="sgt" x="300" y="249">Word Library</text>
+            </g>
+            <g class="gift" data-g="6"><ellipse cx="196" cy="300" rx="34" ry="11" fill="#c9c2b4"/><ellipse cx="196" cy="297" rx="28" ry="8" fill="#55b7dc"/><path d="M196 297v-28M196 270q-16-6-20 18M196 270q16-6 20 18" stroke="#bfeaf7" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+            <g class="pl" data-a="bazaar" tabindex="0" role="button" aria-label="Number Bazaar">
+             <rect x="22" y="296" width="124" height="62" fill="#f7d9a8"/><rect x="120" y="296" width="26" height="62" fill="#dfb87c"/>
+             <path d="M16 300l12-34h112l12 34z" fill="#fff"/><path d="M16 300l12-34h16l-6 34zM60 300l2-34h18l1 34zM103 300l-3-34h20l6 34z" fill="#e4572e"/>
+             <path d="M16 300q11 14 22 0 11 14 22 0 11 14 21 0 11 14 22 0 11 14 23 0 12 14 26 0z" fill="#b83f1c"/>
+             <rect x="16" y="330" width="136" height="30" rx="4" fill="#9c5a2b"/><g><circle cx="34" cy="326" r="8" fill="#ff9d2e"/><circle cx="50" cy="326" r="8" fill="#ff9d2e"/><circle cx="42" cy="315" r="8" fill="#ffb54d"/><circle cx="76" cy="326" r="8" fill="#d93636"/><circle cx="92" cy="326" r="8" fill="#d93636"/><circle cx="84" cy="315" r="8" fill="#ee5555"/><circle cx="118" cy="326" r="8" fill="#58b04a"/><circle cx="134" cy="326" r="8" fill="#58b04a"/><circle cx="126" cy="315" r="8" fill="#7cc96b"/></g>
+             <rect class="sg" x="12" y="338" width="146" height="32" rx="9" fill="var(--bazaar)"/><text class="sgt" x="85" y="361">Number Bazaar</text>
+            </g>
+            <g class="pl" data-a="chowk" tabindex="0" role="button" aria-label="Good Habits Chowk">
+             <g transform="translate(0 29)"><path d="M352 330v-60h8v60z" fill="#3c435c"/><rect x="341" y="236" width="30" height="66" rx="9" fill="#222943"/><circle cx="356" cy="249" r="8" fill="#ff5a4d"/><circle cx="356" cy="269" r="8" fill="#ffc22e"/><circle cx="356" cy="289" r="8" fill="#4fd07a"/></g>
+             <rect x="232" y="288" width="100" height="46" rx="9" fill="#ffc22e"/><path d="M232 316h100v10q0 8-9 8H241q-9 0-9-8z" fill="#e79a12"/><g fill="#d6f1fa"><rect x="240" y="295" width="20" height="17" rx="3"/><rect x="264" y="295" width="20" height="17" rx="3"/><rect x="288" y="295" width="20" height="17" rx="3"/><path d="M312 295h11q4 0 4 5v12h-15z"/></g><g fill="#222943"><circle cx="254" cy="334" r="9"/><circle cx="312" cy="334" r="9"/></g>
+             <rect class="sg" x="228" y="338" width="146" height="32" rx="9" fill="var(--chowk)"/><text class="sgt" x="301" y="361">Good Habits</text>
+            </g>
+            <g class="gift" data-g="2"><path d="M174 350v-64h5v64z" fill="#3c435c"/><path d="M165 288l6-18h11l6 18z" fill="var(--win)" stroke="#3c435c" stroke-width="3"/></g>
+            <g class="gift" data-g="3"><rect x="190" y="326" width="17" height="24" rx="3" fill="#2f9a56"/><rect x="210" y="326" width="17" height="24" rx="3" fill="#3478d6"/><path d="M188 323h21v5h-21zM208 323h21v5h-21z" fill="#222943"/></g>
+            <g class="gift" data-g="5"><g fill="#ff6f91"><circle cx="160" cy="276" r="5"/><circle cx="148" cy="284" r="5"/><circle cx="236" cy="276" r="5"/><circle cx="250" cy="284" r="5"/></g><g fill="#ffe08a"><circle cx="170" cy="284" r="5"/><circle cx="242" cy="270" r="5"/><circle cx="152" cy="270" r="4"/></g></g>
+            <g class="gift" data-g="7"><path d="M150 66q8-10 14 0 6-10 14 0M178 86q7-9 12 0 6-9 12 0" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/></g>
+            <g class="gift" data-g="8"><path d="M-10 18Q100 60 200 20T400 14" fill="none" stroke="var(--ink)" stroke-width="2"/><g><path d="M30 32l16 5-11 14z" fill="#e4572e"/><path d="M76 41l17-1-8 16z" fill="#ffc22e"/><path d="M126 37l17-5-5 18z" fill="#2f9a56"/><path d="M236 10l17-4-5 18z" fill="#7b3fa8"/><path d="M172 26l16-6-3 18z" fill="#2f5fc4"/></g></g>
+           </svg>
+           </div>
+           <section id="today"><div>
+            <div class="rowb"><div><h2 id="todH">Today's round</h2><p class="h" id="todL"></p></div><button class="btn" id="todGo" style="--a:#c23f17">Play</button></div>
+            <div class="steps" id="steps"></div>
+            <p class="h" id="nextG"></p>
+           </div></section>
+          </main>
+
+          <style>
+          #area,#play{flex:1;overflow:hidden auto;background:var(--a);width:100%}
+          #area>div{max-width:680px;margin:0 auto;padding:16px 16px 28px;display:grid;gap:12px}
+          .gm{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;background:var(--card);border-radius:20px;padding:10px 14px 10px 10px;box-shadow:0 5px 0 #0003;width:100%}
+          .gm:active{transform:translateY(3px)}
+          .gm .ic{width:68px;height:68px;border-radius:15px;background:var(--field);display:grid;place-items:center;font:800 30px/1 "Baloo 2",sans-serif}
+          .gm b{display:block;font:800 21px/1.15 "Baloo 2",sans-serif}
+          .lv{display:flex;gap:4px}.lv i{width:10px;height:22px;border-radius:4px;background:var(--field);box-shadow:inset 0 0 0 1.500px var(--line)}.lv i.on{background:var(--a);box-shadow:none}
+          </style>
+          <main id="area" hidden><div id="games"></div></main>
+
+          <style>
+          #play{display:flex;flex-direction:column;overflow:hidden}
+          #play>div{width:100%;max-width:680px;margin:0 auto}
+          #prog{display:flex;gap:5px;padding:10px 16px 8px}#prog i{flex:1;height:10px;border-radius:5px;background:#ffffff4d}#prog i.y{background:#ffd23f}#prog i.n{background:#fff}
+          #ask{display:flex;align-items:center;gap:12px;padding:0 16px}#ask>div{flex:1;color:#fff}
+          #q{font:800 clamp(22px,6.200vw,29px)/1.15 "Baloo 2","Baloo Bhai 2",sans-serif}#qh{color:#fff;font-size:18px}
+          #spk{width:56px;height:56px;border-radius:18px;background:#fff;color:#1d2a4d;display:grid;place-items:center;flex:none;box-shadow:0 4px 0 #0003}#spk svg{width:30px}
+          #stage{flex:1;overflow:hidden auto;display:flex;flex-direction:column;margin-top:12px!important;background:var(--card);border-radius:28px 28px 0 0;padding:18px 16px max(18px,env(safe-area-inset-bottom))}
+          #stage>*{flex:none}#stage>:first-child{margin-top:auto}#stage>:last-child{margin-bottom:auto}
+          .pic{text-align:center;font-size:92px;line-height:1.15}
+          .big{text-align:center;font:700 clamp(40px,13vw,64px)/1.15 Andika,sans-serif}
+          .pics{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;font-size:30px;line-height:1.2;margin:8px 0}
+          .ops{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}.ops.one{grid-template-columns:minmax(0,1fr)}
+          .op{min-height:72px;border-radius:18px;background:var(--field);box-shadow:0 5px 0 var(--line),inset 0 0 0 2px var(--line);padding:10px 12px;font:700 28px/1.25 Andika,sans-serif;text-align:center}
+          .one .op{font-size:19px;text-align:left;min-height:76px;padding:12px 16px}.op .h{display:block;font-size:17px}
+          .op:active,.tl:active{transform:translateY(3px)}
+          .good{background:#1d8a4e!important;color:#fff!important;animation:yay .5s}.good .h{color:#fff}
+          .bad{animation:sh .4s;opacity:.45}.hint{animation:pu .8s infinite alternate;box-shadow:0 0 0 5px var(--sun)!important}
+          @keyframes yay{40%{transform:scale(1.080)}}@keyframes sh{25%,75%{transform:translateX(-7px)}50%{transform:translateX(7px)}}@keyframes pu{to{transform:scale(1.040)}}
+          #tell{min-height:54px;padding-top:12px;text-align:center;font-weight:700}#tell .h{font-weight:600;display:block}
+          .slots,.tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
+          .slot{min-width:48px;height:58px;border-radius:12px;border:3px dashed var(--soft);display:grid;place-items:center;font:700 28px/1 Andika,sans-serif;padding:0 8px}.slot.f{border-style:solid;border-color:var(--a);background:var(--field)}
+          .tl{min-width:52px;min-height:58px;border-radius:14px;background:#ffd23f;color:#1d2a4d;padding:4px 14px;font:700 27px/1.2 Andika,sans-serif;box-shadow:0 5px 0 #b98c00}.tl.u{visibility:hidden}
+          .sent .slot,.sent .tl{font-size:22px}
+          .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px}.cols .op{min-height:66px;font-size:22px;width:100%}.op.sel{box-shadow:0 0 0 5px var(--sun)}.op.pic1{font-size:38px;line-height:1}
+          .gridm{display:grid;gap:9px;margin:auto;width:100%;max-width:470px}
+          .cd{aspect-ratio:1;border-radius:15px;background:var(--a);font-size:clamp(28px,9vw,44px);line-height:1;display:grid;place-items:center;box-shadow:0 4px 0 #0003;color:transparent}.cd.up{background:var(--field)!important;color:var(--ink);box-shadow:inset 0 0 0 3px var(--line)}.cd.got{background:#1d8a4e55!important}
+          .cd:not(.up)>span{visibility:hidden}
+          .pay{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;min-height:84px;border-radius:18px;background:var(--field);padding:10px;margin-top:10px;align-items:center}
+          .coin{width:62px;height:62px;border-radius:50%;background:#d9dde6;border:4px solid #a3aabb;color:#1d2a4d;font:800 21px/1 "Baloo 2",sans-serif;box-shadow:0 3px 0 #0003}.coin.n{width:92px;height:54px;border-radius:8px;border-width:3px}
+          .ck{width:min(230px,58vw);margin:0 auto;display:block}
+          .bins{display:flex;gap:12px;margin-top:20px}.bin{flex:1;border-radius:10px 10px 22px 22px;color:#fff;padding:14px 6px 18px;font:800 19px/1.15 "Baloo 2","Baloo Bhai 2",sans-serif;box-shadow:inset 0 12px 0 #0003,0 5px 0 #0003;min-height:112px;display:grid;place-content:center}.bin .h{color:#fff;font-size:15px}
+          .birds{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%;max-width:380px}.birds button{aspect-ratio:1.150;border-radius:24px;background:var(--c);opacity:.42;transition:opacity .1s,transform .1s}.birds button.lit{opacity:1;transform:scale(1.050);box-shadow:0 0 0 6px var(--sun)}.birds svg{width:62%;display:block;margin:auto}
+          .catch{height:270px;width:min(270px,100%);margin:0 auto;border-radius:50%;background:var(--field);display:grid;place-items:center;font-size:130px;line-height:1}
+          .seq{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;font:700 40px/1 Andika,sans-serif}.seq span{min-width:52px;height:62px;display:grid;place-items:center}.seq .qm{border:3px dashed var(--soft);border-radius:14px}
+          </style>
+          <main id="play" hidden>
+           <div id="prog"></div>
+           <div id="ask"><div><p id="q"></p><p class="h" id="qh"></p></div><button id="spk" aria-label="Say it again"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg></button></div>
+           <div id="stage"></div>
+          </main>
+
+          <style>
+          .ov{position:fixed;inset:0;background:#0d1538b8;display:grid;place-items:center;padding:14px;z-index:5;overflow:auto}
+          .box{background:var(--card);border-radius:28px;padding:22px 18px;width:min(470px,100%);text-align:center}
+          .box h2{font-size:32px}.box h3{font-size:19px;text-align:left;margin:20px 0 8px}
+          .st3{display:flex;justify-content:center;gap:6px;margin:14px 0}.st3 svg{width:70px}.st3 path{fill:var(--field);stroke:var(--line)}.st3 .on path{fill:#ffb400;stroke:#d18e00}
+          .acts{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:18px}
+          .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:46px;padding:6px 16px;border-radius:14px;background:var(--field);font-weight:700}.chip.on{background:#2f5fc4;color:#fff}
+          .box input{width:100%;height:52px;border-radius:14px;border:2px solid var(--line);background:var(--field);padding:0 14px;font-size:18px;user-select:text;-webkit-user-select:text}
+          .k3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.k3 div{background:var(--field);border-radius:16px;padding:10px 4px}.k3 b{display:block;font:800 28px/1.1 "Baloo 2",sans-serif}.k3 span{font-size:14px;color:var(--soft)}
+          .pr{display:grid;grid-template-columns:minmax(0,1fr) auto 54px;gap:10px;align-items:center;text-align:left;padding:7px 0;border-bottom:1px solid var(--line)}.pr small{display:block;font-size:14px;color:var(--soft)}.pr b:last-child{text-align:right}
+          .link{min-height:46px;margin-top:14px;color:var(--no);font-weight:700;text-decoration:underline}
+          .cf{position:fixed;top:-20px;width:11px;height:17px;border-radius:3px;z-index:9;pointer-events:none;animation:fall linear forwards}@keyframes fall{to{transform:translateY(110vh) rotate(700deg)}}
+          </style>
+          <div class="ov" id="hiOv" hidden><div class="box">
+           <h2>Welcome to Khel Nagar!</h2><p style="margin-top:8px">Play a little every day. Your stars build the town.</p>
+           <h3><label for="nm">Your name</label></h3><input id="nm" maxlength="16" autocomplete="off" placeholder="You can leave this empty">
+           <h3>Help language</h3><div class="chips" id="hiLang"></div>
+           <div class="acts"><button class="btn" id="hiGo">Start</button></div>
+          </div></div>
+          <div class="ov" id="winOv" hidden><div class="box"><h2 id="winH"></h2><p class="h" id="winL"></p><div class="st3" id="win3"></div><p id="winT"></p><p id="winG" style="margin-top:8px;font-weight:700"></p><div class="acts"><button class="btn q" id="again">Play again</button><button class="btn" id="winNext">Next</button></div></div></div>
+          <div class="ov" id="gateOv" hidden><div class="box"><h2>For grown-ups</h2><p class="big" id="gQ" style="font-size:40px;margin:14px 0"></p><div class="chips" id="gA" style="justify-content:center"></div><div class="acts"><button class="btn q" id="gNo">Go back</button></div></div></div>
+          <div class="ov" id="restOv" hidden><div class="box"><p style="font-size:74px;line-height:1.200">😴</p><h2>Time to rest your eyes</h2><p class="h" id="restL"></p><p style="margin-top:10px">Drink some water, look far away, and play outside.</p><div class="acts"><button class="btn q" id="restGo">Grown-up: play more</button></div></div></div>
+          <div class="ov" id="parOv" hidden><div class="box">
+           <h2>Parents' page</h2><div class="k3" id="kp"></div>
+           <h3>Games</h3><p style="text-align:left;font-size:15px;color:var(--soft)">The percentage is answers right on the first try. A level goes up after a round with 80% or more.</p><div id="rows"></div>
+           <h3><label for="nm2">Child's name</label></h3><input id="nm2" maxlength="16" autocomplete="off">
+           <h3>Help language</h3><div class="chips" id="sLang"></div>
+           <h3>Read aloud</h3><div class="chips" id="sSay"></div>
+           <h3>Rest reminder</h3><div class="chips" id="sLim"></div>
+           <p style="text-align:left;font-size:15px;color:var(--soft);margin-top:16px">Progress is saved only on this phone. Clearing the app's or browser's data erases it.</p>
+           <button class="link" id="reset">Erase all progress</button>
+           <div class="acts"><button class="btn" id="parX">Done</button></div>
+          </div></div>
+
+          <script>
+          {
+          const $=i=>document.getElementById(i),R=n=>Math.floor(Math.random()*n),ri=(a,b)=>a+R(b-a+1),pick=a=>a[R(a.length)];
+          const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=R(i+1);[a[i],a[j]]=[a[j],a[i]]}return a},some=(a,n)=>shuf(a).slice(0,n);
+          const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+          const STAR='<svg viewBox="0 0 24 24"><path d="M12 2l3 6.6 7 .8-5.2 4.9 1.4 7.1L12 17.9 5.800 21.400l1.400-7.100L2 9.400l7-.8z"/></svg>';
+          const LN={hi:'हिन्दी',gu:'ગુજરાતી',mr:'मराठी',en:'English only'},VC={en:'en-IN',hi:'hi-IN',gu:'gu-IN',mr:'mr-IN'};
+          const h=(hi,gu,mr)=>({hi,gu,mr});
+
+          /* ---- words shown around the games ---- */
+          const X={yes:[['Well done!',h('शाबाश!','શાબાશ!','शाब्बास!')],['Great thinking!',h('बहुत अच्छे!','ખૂબ સરસ!','खूप छान!')],['You got it!',h('बिल्कुल सही!','બિલકુલ સાચું!','अगदी बरोबर!')],['Super!',h('कमाल है!','વાહ!','मस्त!')]],
+           no:['Try once more.',h('एक बार और कोशिश करो।','ફરી એક વાર પ્રયત્ન કરો.','पुन्हा एकदा प्रयत्न करा.')],
+           rest:h('अब आँखों को आराम दो।','હવે આંખોને આરામ આપો.','आता डोळ्यांना आराम द्या.'),
+           tod:h('आज के चार खेल','આજની ચાર રમતો','आजचे चार खेळ'),done:h('आज के चारों खेल पूरे!','આજની ચારેય રમતો પૂરી!','आजचे चारही खेळ पूर्ण!')};
+          const AREA={bazaar:'Number Bazaar',library:'Word Library',garden:'Focus Garden',chowk:'Good Habits'};
+          const GIFT=[[3,'a tree'],[8,'a street lamp'],[15,'two dustbins'],[24,'a kite'],[35,'flower beds'],[50,'a fountain'],[70,'birds'],[95,'festival flags']];
+
+          /* ---- learning content ---- */
+          const SPELL=[[['cat','🐱'],['dog','🐶'],['sun','☀️'],['bus','🚌'],['hen','🐔'],['cow','🐄'],['egg','🥚'],['key','🔑'],['bee','🐝'],['pig','🐷'],['ant','🐜'],['car','🚗']],
+          [['fish','🐟'],['tree','🌳'],['ball','⚽'],['book','📖'],['star','⭐'],['moon','🌙'],['milk','🥛'],['duck','🦆'],['lion','🦁'],['frog','🐸'],['cake','🎂'],['door','🚪'],['rose','🌹'],['bird','🐦']],
+          [['apple','🍎'],['mango','🥭'],['tiger','🐯'],['house','🏠'],['train','🚆'],['horse','🐎'],['bread','🍞'],['zebra','🦓'],['snake','🐍'],['clock','⏰'],['mouse','🐭'],['camel','🐪']],
+          [['banana','🍌'],['monkey','🐒'],['tomato','🍅'],['parrot','🦜'],['flower','🌸'],['rocket','🚀'],['pencil','✏️'],['rabbit','🐰'],['orange','🍊'],['spider','🕷️']]];
+          const SENT=[['I like mangoes.','The sun is hot.','This is my bag.','She has a doll.','We go to school.','Birds can fly.','He is my brother.','I drink milk.','The cat is small.','My name is Riya.'],
+          ['The dog is under the table.','I wash my hands before lunch.','She is reading a book.','We play in the park.','My mother makes hot rotis.','The bus stops near school.','He gave me his pencil.','There are seven days in a week.'],
+          ['The little bird is sitting on the tree.','I brush my teeth two times a day.','Please close the tap after washing.','My grandfather tells me a story at night.','We throw the waste in the dustbin.','The children are flying kites on the roof.','She shared her lunch with her friend.']];
+          const M2=[['big','small'],['hot','cold'],['day','night'],['up','down'],['happy','sad'],['fast','slow'],['open','shut'],['old','new'],['wet','dry'],['full','empty'],['clean','dirty'],['left','right']],
+          M3=[['child','children'],['mouse','mice'],['foot','feet'],['tooth','teeth'],['man','men'],['leaf','leaves'],['baby','babies'],['box','boxes'],['book','books']],
+          M4=[['cat','hat'],['sun','run'],['ball','tall'],['ring','king'],['cake','lake'],['bee','tree'],['moon','spoon'],['frog','log'],['night','light'],['boat','coat']];
+          const FILL=[[['This is ___ apple.','an','a'],['I have ___ ball.','a','an'],['She ate ___ egg.','an','a'],['He is ___ boy.','a','an'],['The cat ___ sleeping.','is','are'],['The birds ___ flying.','are','is'],['I ___ happy.','am','is'],['We ___ friends.','are','is']],
+          [['The book is ___ the bag.','in','an'],['The cup is ___ the table.','on','am'],['Riya is a girl. ___ is seven.','She','He','It'],['Aman is a boy. ___ likes cricket.','He','She','It'],['The dog is big. ___ is brown.','It','She','They'],['I ___ two hands.','have','has','is'],['She ___ a red bag.','has','have','are'],['Look at ___ stars in the sky.','those','that','this']],
+          [['Yesterday I ___ to the park.','went','go','goes'],['She ___ to school every day.','goes','go','going'],['They ___ playing now.','are','is','was'],['An elephant is ___ than a dog.','bigger','big','biggest'],['I was late, ___ I ran.','so','or','but'],['Do you want milk ___ water?','or','so','is'],['He can swim, ___ he cannot fly.','but','so','or'],['___ is your birthday?','When','Who','Which']]];
+          const SHOP=['🍎','🥭','✏️','📒','🎈','🍪','🥕','🪁','🍌','⚽'];
+          // Good habits: question, right choice, other choice, reason. Each as [English, Hindi, Gujarati, Marathi]
+          const CIV=[
+          [['You finish a chocolate. There is no dustbin near you.','चॉकलेट खा ली। पास में कूड़ेदान नहीं है।','ચોકલેટ ખાઈ લીધી. નજીકમાં કચરાપેટી નથી.','चॉकलेट खाऊन झाले. जवळ कचरापेटी नाही.'],['Keep the wrapper and throw it later.','रैपर अपने पास रखो, बाद में कूड़ेदान में डालो।','રેપર પાસે રાખો, પછી કચરાપેટીમાં નાખો.','वेष्टन जवळ ठेवा, नंतर कचरापेटीत टाका.'],['Drop it on the road.','सड़क पर फेंक दो।','રસ્તા પર ફેંકી દો.','रस्त्यावर टाका.'],['Clean roads keep everyone healthy.','साफ़ सड़कें सबको स्वस्थ रखती हैं।','ચોખ્ખા રસ્તા સૌને સ્વસ્થ રાખે છે.','स्वच्छ रस्ते सर्वांना निरोगी ठेवतात.']],
+          [['Many children are waiting at the water tap.','पानी के नल पर कई बच्चे खड़े हैं।','પાણીના નળ પાસે ઘણાં બાળકો ઊભાં છે.','पाण्याच्या नळाजवळ बरीच मुले उभी आहेत.'],['Stand in the line and wait.','लाइन में खड़े होकर रुको।','લાઇનમાં ઊભા રહીને રાહ જુઓ.','रांगेत उभे राहून थांबा.'],['Push and go first.','धक्का देकर पहले जाओ।','ધક્કો મારીને પહેલા જાઓ.','ढकलून आधी जा.'],['In a line, everyone gets a fair turn.','लाइन में सबकी बारी आती है।','લાઇનમાં સૌનો વારો આવે છે.','रांगेत सर्वांची पाळी येते.']],
+          [['You are brushing your teeth. The tap is open.','तुम ब्रश कर रहे हो। नल खुला है।','તમે બ્રશ કરો છો. નળ ખુલ્લો છે.','तुम्ही दात घासत आहात. नळ उघडा आहे.'],['Close the tap while brushing.','ब्रश करते समय नल बंद करो।','બ્રશ કરતી વખતે નળ બંધ કરો.','दात घासताना नळ बंद करा.'],['Let the water run.','पानी बहने दो।','પાણી વહેવા દો.','पाणी वाहू द्या.'],['We save clean water for everyone.','हम सबके लिए साफ़ पानी बचाते हैं।','આપણે સૌ માટે ચોખ્ખું પાણી બચાવીએ છીએ.','आपण सर्वांसाठी स्वच्छ पाणी वाचवतो.']],
+          [['You have to sneeze.','तुम्हें छींक आ रही है।','તમને છીંક આવે છે.','तुम्हाला शिंक येत आहे.'],['Cover your nose with a hanky or elbow.','रूमाल या कोहनी से नाक ढको।','રૂમાલ કે કોણીથી નાક ઢાંકો.','रुमाल किंवा कोपराने नाक झाका.'],['Sneeze towards your friend.','दोस्त की ओर छींको।','મિત્ર તરફ છીંકો.','मित्राकडे तोंड करून शिंका.'],['Covering stops germs from spreading.','नाक ढकने से कीटाणु कम फैलते हैं।','નાક ઢાંકવાથી જંતુ ઓછા ફેલાય છે.','नाक झाकल्याने जंतू कमी पसरतात.']],
+          [['A grandmother gets on the full bus.','भरी बस में एक दादीजी चढ़ती हैं।','ભરેલી બસમાં એક દાદી ચઢે છે.','भरलेल्या बसमध्ये एक आजी चढतात.'],['Offer her your seat.','उन्हें अपनी सीट दो।','તેમને તમારી સીટ આપો.','त्यांना तुमची जागा द्या.'],['Look away.','दूसरी ओर देखो।','બીજી તરફ જુઓ.','दुसरीकडे पाहा.'],['Older people need a safe place to sit.','बड़े-बुज़ुर्गों को बैठने की जगह चाहिए।','વડીલોને બેસવાની જગ્યા જોઈએ.','वृद्ध लोकांना बसायला जागा हवी.']],
+          [['You leave a room. The fan and light are on.','तुम कमरे से जा रहे हो। पंखा और बत्ती चालू हैं।','તમે રૂમમાંથી જાઓ છો. પંખો અને લાઇટ ચાલુ છે.','तुम्ही खोलीतून जात आहात. पंखा आणि दिवा चालू आहे.'],['Switch them off.','उन्हें बंद करो।','તેમને બંધ કરો.','ते बंद करा.'],['Leave them on.','चालू छोड़ दो।','ચાલુ રહેવા દો.','चालू राहू द्या.'],['Switching off saves electricity.','बंद करने से बिजली बचती है।','બંધ કરવાથી વીજળી બચે છે.','बंद केल्याने वीज वाचते.']],
+          [['You bump into someone by mistake.','तुम गलती से किसी से टकरा गए।','તમે ભૂલથી કોઈને અથડાયા.','तुम्ही चुकून कोणाला तरी धडकलात.'],['Say sorry and ask if they are fine.','माफ़ी माँगो और पूछो कि वे ठीक हैं।','માફી માંગો અને પૂછો કે તેઓ ઠીક છે?','माफी मागा आणि ते ठीक आहेत का विचारा.'],['Run away.','भाग जाओ।','ભાગી જાઓ.','पळून जा.'],['Kind words make people feel better.','मीठे बोल से सबको अच्छा लगता है।','મીઠા શબ્દોથી સૌને સારું લાગે છે.','गोड शब्दांनी सर्वांना बरे वाटते.']],
+          [['There are pretty flowers in the park.','बगीचे में सुंदर फूल हैं।','બગીચામાં સુંદર ફૂલો છે.','बागेत सुंदर फुले आहेत.'],['Look at them and leave them there.','उन्हें देखो और वहीं रहने दो।','તેમને જુઓ અને ત્યાં જ રહેવા દો.','ती पाहा आणि तिथेच राहू द्या.'],['Pick all of them.','सारे फूल तोड़ लो।','બધાં ફૂલ તોડી લો.','सगळी फुले तोडा.'],['Then everyone can enjoy them.','तब सब उनका आनंद ले सकते हैं।','તો સૌ તેનો આનંદ લઈ શકે.','मग सर्वजण त्यांचा आनंद घेऊ शकतात.']],
+          [['You are in a hospital with your family.','तुम परिवार के साथ अस्पताल में हो।','તમે પરિવાર સાથે હોસ્પિટલમાં છો.','तुम्ही कुटुंबासोबत रुग्णालयात आहात.'],['Speak softly.','धीरे बोलो।','ધીમેથી બોલો.','हळू बोला.'],['Shout and run.','चिल्लाओ और दौड़ो।','બૂમો પાડો અને દોડો.','ओरडा आणि धावा.'],['Sick people need rest.','बीमार लोगों को आराम चाहिए।','બીમાર લોકોને આરામ જોઈએ.','आजारी लोकांना आराम हवा.']],
+          [['Someone you do not know says, "Come with me."','कोई अनजान व्यक्ति कहता है, "मेरे साथ चलो।"','કોઈ અજાણી વ્યક્તિ કહે છે, "મારી સાથે ચાલ."','अनोळखी व्यक्ती म्हणते, "माझ्यासोबत चल."'],['Say no and go to a grown-up you trust.','मना करो और भरोसे वाले बड़े के पास जाओ।','ના પાડો અને ભરોસાવાળા મોટા પાસે જાઓ.','नाही म्हणा आणि विश्वासू मोठ्या माणसाकडे जा.'],['Go with them.','उनके साथ चले जाओ।','તેમની સાથે જાઓ.','त्यांच्यासोबत जा.'],['You can always say no and tell a grown-up.','तुम हमेशा मना कर सकते हो और बड़ों को बता सकते हो।','તમે હંમેશા ના પાડી શકો અને મોટાને કહી શકો.','तुम्ही नेहमी नाही म्हणू शकता आणि मोठ्यांना सांगू शकता.']],
+          [['A new child in class sits alone.','कक्षा में एक नया बच्चा अकेला बैठा है।','વર્ગમાં એક નવું બાળક એકલું બેઠું છે.','वर्गात एक नवीन मूल एकटे बसले आहे.'],['Say hello and ask to play together.','नमस्ते कहो और साथ खेलने को पूछो।','કેમ છો કહો અને સાથે રમવા પૂછો.','नमस्कार म्हणा आणि एकत्र खेळायला विचारा.'],['Laugh at them.','उस पर हँसो।','તેના પર હસો.','त्याच्यावर हसा.'],['Everyone likes to have a friend.','सबको दोस्त अच्छे लगते हैं।','સૌને મિત્ર ગમે છે.','सर्वांना मित्र आवडतात.']],
+          [['You sit on a scooter behind your father.','तुम पापा के पीछे स्कूटर पर बैठते हो।','તમે પપ્પાની પાછળ સ્કૂટર પર બેસો છો.','तुम्ही बाबांच्या मागे स्कूटरवर बसता.'],['Wear your helmet and hold tight.','हेलमेट पहनो और कसकर पकड़ो।','હેલ્મેટ પહેરો અને મજબૂત પકડો.','हेल्मेट घाला आणि घट्ट धरा.'],['Stand up on the seat.','सीट पर खड़े हो जाओ।','સીટ પર ઊભા થઈ જાઓ.','सीटवर उभे राहा.'],['A helmet protects your head.','हेलमेट सिर को बचाता है।','હેલ્મેટ માથાનું રક્ષણ કરે છે.','हेल्मेट डोक्याचे रक्षण करते.']]];
+          const BINS=[['Wet waste',h('गीला कचरा','ભીનો કચરો','ओला कचरा'),'#23804a'],['Dry waste',h('सूखा कचरा','સૂકો કચરો','सुका कचरा'),'#2f6fd0'],['Give a grown-up',h('बड़ों को दो','મોટાને આપો','मोठ्यांना द्या'),'#c8372d']];
+          const WASTE=[[['🍌','banana peel'],['🍎','apple core'],['🥬','vegetable leaves'],['🍂','fallen leaves'],['🥚','egg shells'],['🥭','mango peel']],[['📰','old newspaper'],['📦','cardboard box'],['🥫','empty tin'],['✉️','paper envelope'],['🧴','plastic bottle'],['🥤','used cup']],[['🔋','old battery'],['💡','broken bulb'],['💊','old medicine'],['🔪','broken knife']]];
+
+          /* ---- games: area, name, help name, icon, levels, rounds, run ---- */
+          const near=(n,k=4,lo=0,sp=5)=>{const s=new Set([n]);while(s.size<k){const x=n+ri(-sp,sp);if(x>=lo)s.add(x)}return shuf([...s])};
+          const GAMES=[
+          {k:'sums',a:'bazaar',n:'Plus and minus',h:h('जोड़ और घटाव','સરવાળા અને બાદબાકી','बेरीज आणि वजाबाकी'),ic:'+ −',m:4,r:6,run(l){
+           const plus=R(2);let a,b;if(l===1){a=ri(2,6);b=ri(1,9-a>3?4:9-a)}else if(l===2){a=ri(5,12);b=ri(2,20-a>8?8:20-a)}else if(l===3){const u=ri(0,5);a=ri(1,5)*10+u;b=ri(1,3)*10+ri(0,4)}else{a=ri(2,5)*10+ri(5,9);b=ri(1,3)*10+ri(5,9)}
+           const x=plus?a:a+b,y=b,ans=plus?a+b:a,e=pick(['🍎','🍊','🥕','🌸']),s=`${x} ${plus?'+':'−'} ${y}`;
+           ask(`What is ${s}?`,h('कितना हुआ?','કેટલા થયા?','किती झाले?'),`What is ${x} ${plus?'plus':'minus'} ${y}?`);
+           stage(`<p class="big">${s} = ?</p>`+(l<3?`<div class="pics">${plus?`<span>${e.repeat(x)}</span><b>+</b><span>${e.repeat(y)}</span>`:`<span>${e.repeat(ans)}<span style="opacity:.3">${e.repeat(y)}</span></span>`}</div>`:''));
+           choose(near(ans),ans,o=>o,[`${s} = ${ans}`])}},
+          {k:'shop',a:'bazaar',n:'Pay at the shop',h:h('दुकान पर पैसे दो','દુકાને પૈસા આપો','दुकानात पैसे द्या'),ic:'₹',m:4,r:4,run(l){
+           const max=[10,20,50,100][l-1],t=l===4?ri(51,max):ri(l>1?max/2+1:3,max),e=pick(SHOP),D=[1,2,5,10,20,50].filter(d=>d<=max&&(l>1||d<10));let tray=[];
+           ask(`Pay ₹${t}`,h(`₹${t} दो`,`₹${t} આપો`,`₹${t} द्या`),`Pay ${t} rupees`);
+           stage(`<div class="pic">${e}</div><p class="big" style="font-size:38px">₹${t}</p><p style="text-align:center" id="sum"></p><div class="pay" id="tray"></div><div class="tiles">${D.map(d=>`<button class="coin ${d>9?'n':''}" data-d="${d}" style="${d>9?'background:'+({10:'#e8c79c',20:'#cfe08a',50:'#9fd8ea'})[d]:''}">₹${d}</button>`).join('')}</div><div class="acts"><button class="btn" id="pay" style="--a:var(--bazaar)">Pay</button></div><div id="tell"></div>`);
+           const draw=()=>{const s=tray.reduce((a,b)=>a+b,0);$('sum').textContent='You have put ₹'+s;$('tray').innerHTML=tray.map((d,i)=>`<button class="coin ${d>9?'n':''}" data-i="${i}" aria-label="Take back ₹${d}">₹${d}</button>`).join('')||'<span class="h">Tap the money. Tap again to take it back.</span>';return s};draw();
+           on(ev=>{const c=ev.target.closest('[data-d]'),i=ev.target.closest('[data-i]');if(c&&tray.length<14){tray.push(+c.dataset.d);tone(600);draw()}else if(i){tray.splice(+i.dataset.i,1);draw()}else if(ev.target.closest('#pay')){const s=draw();if(s===t)right($('tray'));else wrong($('tray'),s<t?`₹${t-s} more is needed.`:`That is ₹${s-t} too much.`)}})}},
+          {k:'table',a:'bazaar',n:'Tables',h:h('पहाड़े','ઘડિયા','पाढे'),ic:'×',m:4,r:6,run(l){
+           const n=pick([[2,10],[2,5,10],[3,4,5],[3,4,6,7]][l-1]),k=ri(2,l<2?5:10),a=n*k;
+           ask(`${n} × ${k} = ?`,h(`${n} के ${k} समूह`,`${n} ના ${k} સમૂહ`,`${n} चे ${k} गट`),`What is ${n} times ${k}?`);
+           stage(`<p class="big">${n} × ${k}</p>`+(a<=30?`<div class="pics">${`<span style="background:var(--field);border-radius:12px;padding:4px 8px;font-size:20px">${'🟠'.repeat(n)}</span>`.repeat(k)}</div>`:''));
+           choose(near(a,4,1,n+3),a,o=>o,[`${n} × ${k} = ${a}`])}},
+          {k:'order',a:'bazaar',n:'Number line-up',h:h('अंक क्रम से','સંખ્યા ક્રમમાં','संख्या क्रमाने'),ic:'1 2 3',m:4,r:4,run(l){
+           const n=[4,5,6,6][l-1],mx=[20,50,100,200][l-1],s=new Set;while(s.size<n)s.add(ri(1,mx));const dn=l>2&&R(2),so=[...s].sort((a,b)=>dn?b-a:a-b);let i=0;
+           ask(dn?'Tap from biggest to smallest':'Tap from smallest to biggest',dn?h('बड़े से छोटे तक छुओ','મોટાથી નાના સુધી અડો','मोठ्यापासून लहानापर्यंत दाबा'):h('छोटे से बड़े तक छुओ','નાનાથી મોટા સુધી અડો','लहानापासून मोठ्यापर्यंत दाबा'));
+           stage(`<div class="slots">${so.map(()=>'<span class="slot"></span>').join('')}</div><div class="ops" style="grid-template-columns:repeat(${n>4?3:2},minmax(0,1fr))">${shuf(so).map(x=>`<button class="op" data-v="${x}">${x}</button>`).join('')}</div><div id="tell"></div>`);
+           on(e=>{const b=e.target.closest('[data-v]');if(!b||b.disabled)return;if(+b.dataset.v===so[i]){const q=document.querySelectorAll('.slot')[i++];q.textContent=b.dataset.v;q.classList.add('f');b.disabled=true;b.style.visibility='hidden';tone(420+i*70);if(i===n)right()}else wrong(b,dn?'Look for the biggest one left.':'Look for the smallest one left.',G.miss>1?document.querySelector(`[data-v="${so[i]}"]`):null)})}},
+          {k:'clock',a:'bazaar',n:'Clock time',h:h('घड़ी देखो','ઘડિયાળ જુઓ','घड्याळ पाहा'),ic:'3:00',m:3,r:5,run(l){
+           const H=ri(1,12),M=l===1?0:l===2?pick([0,30]):pick([0,15,30,45]),f=(x,m)=>`${(x+11)%12+1}:${String(m).padStart(2,'0')}`,ans=f(H,M),o=new Set([ans]);while(o.size<4)o.add(f(ri(1,12),l===1?0:R(2)?M:pick(l===2?[0,30]:[0,15,30,45])));
+           const hand=(a,r,w)=>`<line x1="100" y1="100" x2="${100+r*Math.sin(a)}" y2="${100-r*Math.cos(a)}" stroke="var(--ink)" stroke-width="${w}" stroke-linecap="round"/>`,P=Math.PI;
+           ask('What time is it?',h('कितने बजे हैं?','કેટલા વાગ્યા છે?','किती वाजले आहेत?'));
+           stage(`<svg class="ck" viewBox="0 0 200 200" role="img" aria-label="Clock"><circle cx="100" cy="100" r="94" fill="var(--field)" stroke="var(--bazaar)" stroke-width="10"/>${Array.from({length:12},(_,i)=>`<text x="${100+72*Math.sin((i+1)*P/6)}" y="${107-72*Math.cos((i+1)*P/6)}" text-anchor="middle" font-size="20" font-weight="700" fill="var(--ink)">${i+1}</text>`).join('')}${hand((H%12+M/60)*P/6,38,9)}${hand(M*P/30,60,5)}<circle cx="100" cy="100" r="7" fill="var(--bazaar)"/></svg>`);
+           choose(shuf([...o]),ans,x=>x,[`The short hand shows the hour. It is ${ans}.`])}},
+          {k:'spell',a:'library',n:'Spell the word',h:h('शब्द बनाओ','શબ્દ બનાવો','शब्द तयार करा'),ic:'a b c',m:4,r:5,run(l){
+           const[w,e]=fresh(SPELL[l-1]);build([...w],l>2?[pick([...'aeiou']),pick([...'lmnrst'])]:l>1?[pick([...'aeiou'])]:[],`<div class="pic">${e}</div>`,'','Spell the word',h('सही अक्षर चुनो','સાચા અક્ષર પસંદ કરો','योग्य अक्षरे निवडा'),w,`The word is ${w}.`)}},
+          {k:'sentence',a:'library',n:'Make a sentence',h:h('वाक्य बनाओ','વાક્ય બનાવો','वाक्य तयार करा'),ic:'I am.',m:3,r:4,run(l){
+           const s=fresh(SENT[l-1]);build(s.split(' '),[],'','sent','Put the words in order',h('शब्दों को क्रम में रखो','શબ્દોને ક્રમમાં મૂકો','शब्द क्रमाने लावा'),'',s,s)}},
+          {k:'match',a:'library',n:'Match the pairs',h:h('जोड़ी मिलाओ','જોડી મેળવો','जोड्या जुळवा'),ic:'A=a',m:4,r:3,run(l){
+           const src=l===1?SPELL[ri(0,2)].map(([w,e])=>[e,w]):[M2,M3,M4][l-2],P=some(src,4);let L=null,got=0;
+           ask(['Match the picture and the word','Match the opposites','Match one and many','Match the words that rhyme'][l-1],[h('चित्र और शब्द मिलाओ','ચિત્ર અને શબ્દ જોડો','चित्र आणि शब्द जुळवा'),h('उल्टे शब्द मिलाओ','વિરુદ્ધ શબ્દ જોડો','विरुद्ध शब्द जुळवा'),h('एक और अनेक मिलाओ','એક અને અનેક જોડો','एक आणि अनेक जुळवा'),h('एक जैसी आवाज़ वाले शब्द मिलाओ','સરખા અવાજવાળા શબ્દ જોડો','सारख्या आवाजाचे शब्द जुळवा')][l-1]);
+           const c=(s)=>shuf(P.map((_,i)=>i)).map(i=>`<button class="op ${l===1&&!s?'pic1':''}" data-s="${s}" data-i="${i}">${P[i][s]}</button>`),A=c(0),B=c(1);
+           stage(`<div class="cols">${A.map((x,i)=>x+B[i]).join('')}</div><div id="tell"></div>`);
+           on(e=>{const b=e.target.closest('[data-i]');if(!b||b.classList.contains('good'))return;const s=+b.dataset.s;if(l>1||s)say(P[b.dataset.i][s]);if(!L||L.dataset.s===b.dataset.s){L?.classList.remove('sel');L=b;b.classList.add('sel');return}
+            if(L.dataset.i===b.dataset.i){L.classList.remove('sel');for(const z of[L,b])z.classList.add('good');tone(760);L=null;if(++got===4)right()}else{L.classList.remove('sel');L=null;wrong(b,'Not a pair. Look again.')}})}},
+          {k:'fill',a:'library',n:'Fill the blank',h:h('खाली जगह भरो','ખાલી જગ્યા પૂરો','रिकामी जागा भरा'),ic:'a _ c',m:3,r:6,run(l){
+           const[s,...o]=fresh(FILL[l-1]);ask('Which word fits?',h('कौन-सा शब्द सही है?','કયો શબ્દ બરાબર છે?','कोणता शब्द योग्य आहे?'));
+           stage(`<p class="big" style="font-size:clamp(26px,7.500vw,38px)">${s}</p>`);choose(shuf(o),o[0],x=>x,[s.replace('___',o[0])])}},
+          {k:'memory',a:'garden',n:'Memory cards',h:h('याद रखो','યાદ રાખો','लक्षात ठेवा'),ic:'? ?',m:4,r:2,run(l){
+           const n=[3,4,6,8][l-1],its=some(['🐘','🦚','🐒','🌻','🥭','🚲','🪁','🐢','🦋','⛵','🌙','🍉'],n),cs=shuf([...its,...its]);let open=[],got=0,bad=0;
+           ask('Find the pairs',h('एक जैसी जोड़ी ढूँढो','સરખી જોડી શોધો','सारख्या जोड्या शोधा'));
+           stage(`<div class="gridm" style="grid-template-columns:repeat(${n>3?4:3},minmax(0,1fr))">${cs.map((c,i)=>`<button class="cd" data-i="${i}" aria-label="Card ${i+1}"><span>${c}</span></button>`).join('')}</div><div id="tell"></div>`);
+           on(e=>{const b=e.target.closest('.cd');if(!b||b.classList.contains('up')||open.length>1)return;b.classList.add('up');tone(560);open.push(b);if(open.length<2)return;const[x,y]=open;
+            if(cs[x.dataset.i]===cs[y.dataset.i]){x.classList.add('got');y.classList.add('got');open=[];tone(800);if(++got===n){if(bad>n+1)G.miss=1;right()}}else{bad++;later(()=>{x.classList.remove('up');y.classList.remove('up');open=[]},900)}})}},
+          {k:'lights',a:'garden',n:'Follow the birds',h:h('चिड़ियों को दोहराओ','પક્ષીઓની નકલ કરો','पक्ष्यांची नक्कल करा'),ic:'♪',m:4,r:5,run(l){
+           const n=l+1+(G.round>2?1:0),q=Array.from({length:n},()=>R(4)),C=['#e4572e','#2f6fd0','#23804a','#d99a00'],F=[392,494,587,784];let i=0,busy=true;
+           ask('Watch the birds. Then tap the same order.',h('चिड़ियों को देखो, फिर वैसे ही छुओ','પક્ષીઓ જુઓ, પછી એ જ ક્રમમાં અડો','पक्षी पाहा, मग त्याच क्रमाने दाबा'));
+           stage(`<div class="birds" style="margin-inline:auto">${C.map((c,j)=>`<button data-i="${j}" style="--c:${c}" aria-label="Bird ${j+1}"><svg viewBox="0 0 100 80"><path d="M18 46Q18 18 46 18q16 0 24 12l16 4-13 8q-2 26-29 28Q18 70 18 46z" fill="#fff"/><path d="M26 44q14-4 24 8-14 10-24-8z" fill="${c}"/><path d="M18 46L4 34l2 26z" fill="#fff"/><circle cx="58" cy="32" r="4" fill="#1d2a4d"/><path d="M84 33l13 3-13 5z" fill="#ffc22e"/><path d="M38 69v9M50 69v9" stroke="#fff" stroke-width="4"/></svg></button>`).join('')}</div><div id="tell"></div>`);
+           const B=[...document.querySelectorAll('.birds button')],lit=(j,d=380)=>{B[j].classList.add('lit');tone(F[j],.300);later(()=>B[j].classList.remove('lit'),d)},gap=Math.max(480,760-l*70);
+           const show=()=>{busy=true;i=0;q.forEach((j,x)=>later(()=>lit(j),900+x*gap));later(()=>{busy=false;tell('Your turn',h('अब तुम्हारी बारी','હવે તમારો વારો','आता तुमची पाळी'))},900+n*gap)};show();
+           on(e=>{const b=e.target.closest('[data-i]');if(!b||busy)return;const j=+b.dataset.i;lit(j,220);if(j===q[i]){if(++i===n){busy=true;right()}}else{busy=true;wrong(b,'Watch once more.');b.classList.remove('bad');show()}})}},
+          {k:'pattern',a:'garden',n:'What comes next?',h:h('आगे क्या आएगा?','આગળ શું આવશે?','पुढे काय येईल?'),ic:'● ■',m:4,r:6,run(l){
+           let q,ans,op;if(l<4){const s=some(['🔴','🔵','🟡','🟢','🟣','🟧'],4),u=pick([[[0,1]],[[0,1,2],[0,0,1]],[[0,1,1],[0,0,1,1],[0,1,2,1]]][l-1]),n=u.length*2+ri(0,u.length-1);q=Array.from({length:n},(_,i)=>s[u[i%u.length]]);ans=s[u[n%u.length]];op=shuf(s)}
+           else{const d=pick([2,3,5,10,-2,-5]),a=d>0?ri(1,9)*(d===10?1:2):ri(16,25)*2;q=[0,1,2,3].map(i=>a+d*i);ans=a+d*4;op=near(ans,4,0,Math.abs(d)+2)}
+           ask('What comes next?',h('आगे क्या आएगा?','આગળ શું આવશે?','पुढे काय येईल?'));stage(`<div class="seq">${q.map(x=>`<span>${x}</span>`).join('')}<span class="qm">?</span></div>`);choose(op,ans,x=>x,[l<4?'Say the pattern aloud and see what repeats.':'See how much each number changes.'])}},
+          {k:'odd',a:'garden',n:'Odd one out',h:h('अलग वाला ढूँढो','અલગ શોધો','वेगळे शोधा'),ic:'○○●',m:4,r:6,run(l){
+           const n=[6,12,20,20][l-1],c=[3,4,5,5][l-1],p=l<4?shuf(pick([['🐱','🐯'],['🍎','🍅'],['🐟','🐠'],['🚗','🚕'],['🌹','🌷'],['🐻','🐨'],['🏀','🍊'],['🙂','😮']])):null,e=p?p[0]:pick(['🐘','🚗','🦆','🐟','🐌','🚲']),w=R(n);
+           ask('Find the different one',h('जो अलग है, उसे छुओ','જે અલગ છે તેને અડો','जे वेगळे आहे त्याला दाबा'));
+           stage(`<div class="gridm" style="grid-template-columns:repeat(${c},minmax(0,1fr))">${Array.from({length:n},(_,i)=>`<button class="cd up" data-i="${i}" aria-label="Picture ${i+1}"><span style="display:inline-block;${i===w&&!p?'transform:scaleX(-1)':''}">${i===w&&p?p[1]:e}</span></button>`).join('')}</div><div id="tell"></div>`);
+           on(ev=>{const b=ev.target.closest('.cd');if(!b)return;+b.dataset.i===w?right(b):wrong(b,'Look slowly, one row at a time.',G.miss>1?document.querySelector(`[data-i="${w}"]`):null)})}},
+          {k:'catch',a:'garden',n:'Tap or stop',h:h('छुओ या रुको','અડો કે રોકાઓ','दाबा किंवा थांबा'),ic:'✋',m:4,r:12,run(l){
+           if(G.round===0)G.pr=pick([['🥭','mangoes','🌶️','chillies',h('आम को छुओ, मिर्च को नहीं','કેરીને અડો, મરચાંને નહીં','आंब्याला दाबा, मिरचीला नाही')],['🐶','dogs','🐱','cats',h('कुत्ते को छुओ, बिल्ली को नहीं','કૂતરાને અડો, બિલાડીને નહીં','कुत्र्याला दाबा, मांजराला नाही')],['⭐','stars','🌙','moons',h('तारे को छुओ, चाँद को नहीं','તારાને અડો, ચંદ્રને નહીં','ताऱ्याला दाबा, चंद्राला नाही')]]);
+           const[g,gn,s,sn,hp]=G.pr,go=Math.random()<.65,d=[1700,1400,1150,950][l-1];let done=false;
+           ask(`Tap the ${gn}. Do not tap the ${sn}.`,hp,'',G.round>0);
+           stage(`<button class="catch" id="ct" aria-label="Picture"></button><div id="tell" style="min-height:62px"></div>`);
+           const end=(ok,m)=>{if(done)return;done=true;if(!ok)G.miss=1;tone(ok?820:200,.120);const c=$('ct');c.style.boxShadow=`0 0 0 9px var(--${ok?'ok':'no'})`;tell(m);later(()=>{G.log.push(!G.miss);G.round++;next()},520)};
+           later(()=>{$('ct').textContent=go?g:s;on(e=>{if(e.target.closest('#ct'))end(go,go?'Quick!':`That was one of the ${sn}. Stop for it.`)});later(()=>end(!go,go?'Tap this one next time.':'Good stopping!'),d)},G.round?250:1900)}},
+          {k:'habits',a:'chowk',n:'What will you do?',h:h('तुम क्या करोगे?','તમે શું કરશો?','तुम्ही काय कराल?'),ic:'☺',m:1,r:5,run(){
+           const[q,a,b,w]=fresh(CIV),H=x=>({hi:x[1],gu:x[2],mr:x[3]});ask(q[0],H(q));stage('');
+           choose(shuf([a,b]),a,x=>`${x[0]}${help(H(x))}`,[w[0],H(w)],'one',true)}},
+          {k:'waste',a:'chowk',n:'Sort the waste',h:h('कचरा अलग करो','કચરો અલગ કરો','कचरा वेगळा करा'),ic:'♻',m:3,r:8,run(l){
+           const k=l<2?2:3,b=R(k),[e,n]=fresh(WASTE[b]);ask(`Where does the ${n} go?`,h('यह किस डिब्बे में जाएगा?','આ કયા ડબ્બામાં જશે?','हे कोणत्या डब्यात जाईल?'));
+           stage(`<div class="pic" id="wi">${e}</div>${l<3?`<p style="text-align:center;font-weight:700">${n}</p>`:''}<div class="bins">${BINS.slice(0,k).map(([t,hh,c],i)=>`<button class="bin" data-i="${i}" style="background:${c}">${t}${help(hh)}</button>`).join('')}</div><div id="tell"></div>`);
+           on(ev=>{const x=ev.target.closest('.bin');if(!x)return;+x.dataset.i===b?right(x):wrong(x,['It came from a plant or food, so it is wet waste.','It is dry and can be used again, so it is dry waste.','This can hurt you. Do not touch it. Tell a grown-up.'][b],G.miss>1?document.querySelectorAll('.bin')[b]:null)})}},
+          {k:'road',a:'chowk',n:'Cross the road',h:h('सड़क पार करो','રસ્તો પાર કરો','रस्ता ओलांडा'),ic:'🚦',m:3,r:4,run(l){
+           let grn=false,car=true,busy=false;ask('Walk only on green, when no car is moving.',h('हरी बत्ती हो और गाड़ी न चले, तभी चलो','લીલી લાઇટ હોય અને ગાડી ન ચાલે ત્યારે જ ચાલો','हिरवा दिवा आणि गाडी थांबलेली असेल तेव्हाच चाला'),'',G.round>0);
+           stage(`<svg viewBox="0 0 320 250" style="width:100%;max-width:480px;margin-inline:auto;border-radius:20px;background:var(--grass)" role="img" aria-label="Road with a zebra crossing"><path d="M0 60h320v130H0z" fill="var(--road)"/><path d="M0 60h320M0 190h320" stroke="#d9dbe4" stroke-width="7"/><g fill="#fff">${[70,95,120,145,170].map(y=>`<rect x="128" y="${y}" width="64" height="13"/>`).join('')}</g>
+           <g id="car"><rect x="-84" y="100" width="84" height="38" rx="13" fill="#e4572e"/><rect x="-68" y="106" width="22" height="26" rx="5" fill="#d6f1fa"/><rect x="-32" y="106" width="16" height="26" rx="5" fill="#d6f1fa"/><path d="M-4 106v8M-4 124v8" stroke="#ffe08a" stroke-width="5"/></g>
+           <rect x="222" y="8" width="40" height="76" rx="10" fill="#222943"/><circle id="lr" cx="242" cy="28" r="14"/><circle id="lg" cx="242" cy="63" r="14"/><path d="M239 84h6v22h-6z" fill="#222943"/>
+           <g id="kid"><circle cx="160" cy="209" r="12" fill="#b9764a"/><path d="M148 206q2-14 12-14t12 14q-12-7-24 0z" fill="#241a18"/><rect x="149" y="220" width="22" height="22" rx="7" fill="#ffc22e"/><path d="M155 242v7M165 242v7" stroke="#2f5fc4" stroke-width="6" stroke-linecap="round"/></g></svg><p id="sig" style="text-align:center;font-weight:700;margin-top:10px"></p><div class="acts" style="margin-top:8px"><button class="btn" id="go" style="--a:var(--chowk)">Walk</button></div><div id="tell"></div>`);
+           const set=g=>{grn=g;$('lr').setAttribute('fill',g?'#5b2a2a':'#ff4b3e');$('lg').setAttribute('fill',g?'#4fe07f':'#1f4a30');$('sig').textContent=g?'Green light':'Red light'},mv=(x,ms)=>{const c=$('car');c.style.transition=ms?`transform ${ms}ms linear`:'none';c.style.transform=`translateX(${x}px)`};
+           const cyc=()=>{set(false);car=true;mv(0,0);const n=l>1?ri(1,2):1;let t=60;for(let i=0;i<n;i++){later(()=>mv(0,0),t);later(()=>mv(410,1300),t+60);t+=1600}
+            const lateCar=l>1&&R(3)>0;later(()=>{set(true);tone(700);if(lateCar){mv(0,0);later(()=>mv(410,1500),50);later(()=>car=false,1600)}else car=false},t+ri(0,900));later(()=>{if(!busy)cyc()},t+[5200,4600,4000][l-1])};cyc();
+           on(e=>{if(!e.target.closest('#go')||busy)return;if(grn&&!car){busy=true;const k=$('kid');k.style.transition='transform 1.300s linear';k.style.transform='translateY(-172px)';later(()=>right(),1300)}else wrong($('go'),grn?'Wait! A car is still moving.':'Red light. Wait on the footpath.')})}}
+          ];
+          const GM=k=>GAMES.find(g=>g.k===k);
+
+          /* ---- saved on this phone ---- */
+          const KEY='khelNagar.v1',blank=()=>({lvl:1,n:0,ok:0,all:0,st:0});
+          let S={name:'',lang:null,say:'both',lim:20,stars:0,ms:0,g:{},day:'',done:[],streak:0,last:''};
+          try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+          const fix=()=>{for(const g of GAMES)S.g[g.k]=Object.assign(blank(),S.g[g.k])};fix();
+          const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+          const dstr=(o=0)=>{const d=new Date();d.setDate(d.getDate()+o);return`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`};
+          const loc=o=>o&&S.lang&&S.lang!=='en'?o[S.lang]:'',help=o=>loc(o)?`<span class="h">${loc(o)}</span>`:'';
+
+          /* ---- sound and voice ---- */
+          let AC;function tone(f,d=.140,v=.180){if(S.say==='off')return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+          const NAT=window.AndroidTTS,hush=()=>{try{NAT?NAT.stop():speechSynthesis.cancel()}catch(e){}};
+          const clean=s=>s.replace(/₹(\d+)/g,'$1 rupees').replace(/×/g,'times').replace(/−/g,'minus').replace(/=/g,'equals').replace(/_+/g,'blank');
+          function say(en,o,add){if(S.say==='off')return;const p=[];if(en&&S.say!=='help'||!loc(o))en&&p.push([clean(en),'en']);if(loc(o)&&S.say!=='en')p.push([loc(o).replace(/₹(\d+)/g,'$1 '+({hi:'रुपये',gu:'રૂપિયા',mr:'रुपये'})[S.lang]),S.lang]);
+           try{if(NAT){p.forEach(([t,l],i)=>NAT.speak(t,VC[l],i===0&&!add));return}if(!add)speechSynthesis.cancel();const V=speechSynthesis.getVoices();for(const[t,l]of p){const u=new SpeechSynthesisUtterance(t);u.lang=VC[l];const v=V.find(v=>v.lang.replace('_','-')===VC[l])||V.find(v=>v.lang.startsWith(l));if(v)u.voice=v;u.rate=.9;speechSynthesis.speak(u)}}catch(e){}}
+
+          /* ---- play engine ---- */
+          let G=null,T=[],seen={};
+          const later=(f,ms)=>T.push(setTimeout(f,ms)),stop=()=>{T.forEach(clearTimeout);T=[]};
+          const fresh=a=>{const id=JSON.stringify(a[0]),u=seen[id]=seen[id]||[];if(u.length>=a.length)u.length=0;const f=a.filter(x=>!u.includes(x)),x=pick(f);u.push(x);return x};
+          const stage=s=>{$('stage').innerHTML=s;$('stage').scrollTop=0},on=f=>{$('stage').onclick=e=>{if(!G.lock)f(e)}};
+          function ask(en,o,sp,mute){G.q=[sp||en,o];$('q').textContent=en;$('qh').textContent=loc(o);if(!mute)say(sp||en,o,G.after);G.after=false}
+          function tell(en,o){const t=$('tell');if(t)t.innerHTML=esc(en)+help(o)}
+          function right(el,why){if(G.lock)return;G.lock=true;el?.classList.add('good');[660,880,1175].forEach((f,i)=>setTimeout(()=>tone(f),i*100));const y=pick(X.yes);if(why){tell(why[0],why[1]);say(why[0],why[1])}else{tell(y[0],y[1]);say(y[0],y[1])}
+           G.log.push(!G.miss);G.round++;bars();later(next,why?4200:1700)}
+          function wrong(el,msg,show,o){G.miss++;tone(210,.2);if(el){el.classList.remove('bad');void el.offsetWidth;el.classList.add('bad');later(()=>el.classList.remove('bad'),600)}tell(msg||X.no[0],msg?o:X.no[1]);say(msg||X.no[0],msg?o:X.no[1]);show?.classList.add('hint')}
+          function choose(op,ans,html,why,cls='',tellWhy){
+           $('stage').insertAdjacentHTML('beforeend',`<div class="ops ${cls}">${op.map((o,i)=>`<button class="op" data-c="${i}">${html(o)}</button>`).join('')}</div><div id="tell"></div>`);
+           on(e=>{const b=e.target.closest('[data-c]');if(!b||b.disabled)return;if(op[b.dataset.c]===ans)right(b,tellWhy?why:null);else{b.disabled=true;wrong(b,G.miss||op.length<3||tellWhy?why[0]:'',G.miss||op.length<3?document.querySelector(`[data-c="${op.indexOf(ans)}"]`):null,why[1]);b.style.opacity=.4}})}
+          function build(parts,extra,top,cls,en,o,sayW,why,read){
+           ask(en,o,sayW?`${en}. ${sayW}`:'');let put=[];const all=shuf([...parts,...extra]);if(all.join()===parts.join())all.reverse();
+           stage(`${top}<div class="${cls}"><div class="slots" id="sl"></div><div class="tiles">${all.map((p,i)=>`<button class="tl" data-i="${i}">${p}</button>`).join('')}</div></div><p class="h" style="text-align:center;margin-top:14px">Tap a filled box to take it back.</p><div id="tell"></div>`);
+           const draw=()=>{$('sl').innerHTML=parts.map((_,i)=>`<button class="slot ${put[i]!=null?'f':''}" data-s="${i}" aria-label="Box ${i+1}">${put[i]!=null?all[put[i]]:''}</button>`).join('');document.querySelectorAll('.tl').forEach((b,i)=>b.classList.toggle('u',put.includes(i)))};draw();
+           on(e=>{const b=e.target.closest('.tl'),s=e.target.closest('.slot.f');if(b){put.push(+b.dataset.i);tone(520);draw();if(put.length===parts.length){if(put.map(i=>all[i]).join(' ')===parts.join(' ')){right($('sl'),read?[read]:null)}else{wrong($('sl'),G.miss?why:'Check the order once more.');let k=0;while(k<put.length&&all[put[k]]===parts[k])k++;const keep=put.slice(0,k);G.lock=true;later(()=>{put=keep;G.lock=false;draw()},900)}}}else if(s){put.splice(+s.dataset.s,1);draw()}})}
+          const bars=()=>$('prog').innerHTML=Array.from({length:G.g.r},(_,i)=>`<i class="${i<G.log.length?G.log[i]?'y':'n':''}"></i>`).join('');
+          function start(k,daily){hush();stop();G={g:GM(k),round:0,log:[],miss:0,daily,lvl:S.g[k].lvl};view('play');next()}
+          function next(){stop();bars();if(G.round>=G.g.r)return win();G.miss=0;G.lock=false;$('stage').onclick=null;G.after=G.round>0;G.g.run(G.lvl)}
+          function win(){
+           const P=S.g[G.g.k],n=G.log.length,ok=G.log.filter(Boolean).length,ac=ok/n,st=ac>=.8?3:ac>=.5?2:1,b4=S.stars;let up=false;
+           if(ac>=.8&&P.lvl<G.g.m){P.lvl++;up=true}else if(ac<.35&&P.lvl>1)P.lvl--;
+           P.n++;P.ok+=ok;P.all+=n;P.st+=st;S.stars+=st;roll();if(!S.done.includes(G.g.a)){S.done.push(G.g.a);if(S.done.length===4){S.streak=S.last===dstr(-1)?S.streak+1:1;S.last=S.day}}save();
+           const y=pick(X.yes);$('winH').textContent=y[0];$('winL').textContent=loc(y[1]);$('win3').innerHTML=[1,2,3].map(i=>`<span class="${i<=st?'on':''}">${STAR}</span>`).join('');
+           $('winT').textContent=`${ok} of ${n} right on the first try.`+(up?` You reached level ${P.lvl}!`:'');const g=GIFT.find(x=>b4<x[0]&&S.stars>=x[0]);$('winG').textContent=g?`Your town has ${g[1]} now!`:'';
+           $('winNext').textContent=G.daily&&S.done.length<4?'Next game':'Done';$('winOv').hidden=false;say(y[0],y[1]);[523,659,784,1047].forEach((f,i)=>setTimeout(()=>tone(f,.200),i*130));
+           for(let i=0;i<34;i++){const d=document.createElement('i');d.className='cf';d.style.cssText=`left:${R(100)}vw;background:${pick(['#e4572e','#ffc22e','#2f6fd0','#23804a','#ff6f91'])};animation-duration:${1.500+Math.random()*1.500}s`;document.body.append(d);setTimeout(()=>d.remove(),3200)}}
+
+          /* ---- screens ---- */
+          let A='';
+          function view(v){for(const x of['home','area','play'])$(x).hidden=x!==v;$('back').hidden=v==='home';$('parBtn').hidden=v!=='home';$('title').textContent=v==='home'?'Khel Nagar':v==='area'?AREA[A]:G.g.n;const a=v==='play'?G.g.a:A;for(const x of['area','play'])$(x).style.setProperty('--a',`var(--${a||'bazaar'})`);if(v!=='play'){stop();hush();G=null}if(v==='home')home();if(v==='area')area()}
+          const roll=()=>{if(S.day!==dstr()){S.day=dstr();S.done=[]}};
+          function home(){roll();$('starN').textContent=S.stars;document.querySelectorAll('.gift').forEach(g=>g.classList.toggle('on',S.stars>=GIFT[g.dataset.g-1][0]));
+           const d=S.done.length,al=d>3,str=S.last===dstr()||S.last===dstr(-1)?S.streak:0;$('todH').textContent=al?'All four done today!':`${S.name?S.name+', play':'Play'} one game from each place`;$('todL').textContent=loc(al?X.done:X.tod);$('todGo').hidden=al;$('todGo').textContent=d?'Go on':'Play';
+           $('steps').innerHTML=Object.keys(AREA).map(a=>`<i class="${S.done.includes(a)?'on':''}" style="--c:var(--${a})" title="${AREA[a]}"></i>`).join('');
+           const g=GIFT.find(x=>S.stars<x[0]);$('nextG').textContent=(g?`${g[0]-S.stars} more stars bring ${g[1]} to the town.`:'Your town is complete!')+(str>1?` ${str} days in a row!`:'')}
+          function area(){$('starN').textContent=S.stars;$('games').innerHTML=GAMES.filter(g=>g.a===A).map(g=>`<button class="gm" data-k="${g.k}"><span class="ic">${g.ic}</span><span><b>${g.n}</b>${help(g.h)}</span><span class="lv" aria-label="Level ${S.g[g.k].lvl} of ${g.m}">${Array.from({length:g.m},(_,i)=>`<i class="${i<S.g[g.k].lvl?'on':''}"></i>`).join('')}</span></button>`).join('')}
+          const open=a=>{A=a;tone(520);view('area')};
+          document.querySelectorAll('.pl').forEach(p=>{p.onclick=()=>open(p.dataset.a);p.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open(p.dataset.a)}}});
+          $('games').onclick=e=>{const b=e.target.closest('[data-k]');if(b)start(b.dataset.k)};
+          const daily=()=>{roll();const a=Object.keys(AREA).find(x=>!S.done.includes(x));if(!a)return view('home');A=a;const l=GAMES.filter(g=>g.a===a),m=Math.min(...l.map(g=>S.g[g.k].n));start(pick(l.filter(g=>S.g[g.k].n===m)).k,true)};
+          $('todGo').onclick=daily;
+          const goBack=()=>view(!$('play').hidden&&!G?.daily?'area':'home');$('back').onclick=goBack;
+          $('spk').onclick=()=>G&&say(...G.q);
+          $('again').onclick=()=>{$('winOv').hidden=true;start(G.g.k,G.daily)};
+          $('winNext').onclick=()=>{$('winOv').hidden=true;G.daily?daily():view('area')};
+
+          /* ---- grown-ups ---- */
+          let cb;function gate(f){const a=ri(12,19),b=ri(3,6),s=a*b;cb=f;$('gQ').textContent=`${a} × ${b} = ?`;$('gA').innerHTML=near(s,4,1,12).map(x=>`<button class="chip" data-v="${x===s?1:0}">${x}</button>`).join('');$('gateOv').hidden=false}
+          $('gA').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;$('gateOv').hidden=true;if(b.dataset.v==='1')cb()};$('gNo').onclick=()=>$('gateOv').hidden=true;
+          const chips=(id,l,k,f)=>{const d=()=>$(id).innerHTML=l.map(([v,t],i)=>`<button class="chip ${S[k]===v?'on':''}" data-i="${i}" aria-pressed="${S[k]===v}">${t}</button>`).join('');d();$(id).onclick=e=>{const b=e.target.closest('[data-i]');if(b){S[k]=l[b.dataset.i][0];save();d();f?.()}}},LL=['hi','gu','mr','en'].map(l=>[l,LN[l]]);
+          function parents(){const v=Object.values(S.g),s=k=>v.reduce((a,b)=>a+b[k],0);$('kp').innerHTML=[[S.stars,'stars'],[s('n'),'rounds played'],[Math.round(S.ms/60000),'minutes played']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+           $('rows').innerHTML=GAMES.map(g=>{const p=S.g[g.k];return`<div class="pr" style="--a:var(--${g.a})"><div><b>${g.n}</b><small>${p.n?`${p.n} round${p.n>1?'s':''}, level ${p.lvl} of ${g.m}`:'Not played yet'}</small></div><span class="lv">${Array.from({length:g.m},(_,i)=>`<i class="${i<p.lvl?'on':''}"></i>`).join('')}</span><b>${p.all?Math.round(p.ok/p.all*100)+'%':''}</b></div>`}).join('');
+           $('nm2').value=S.name;chips('sLang',LL,'lang');chips('sSay',[['both','English and help'],['en','English'],['help','Help language'],['off','Silent']],'say');chips('sLim',[[10,'10 min'],[20,'20 min'],[30,'30 min'],[0,'Off']],'lim');$('reset').textContent='Erase all progress';$('reset').dataset.s='';$('parOv').hidden=false}
+          $('parBtn').onclick=()=>gate(parents);$('nm2').oninput=()=>{S.name=$('nm2').value.trim();save()};$('parX').onclick=()=>{$('parOv').hidden=true;t0=Date.now();view('home')};
+          $('reset').onclick=()=>{const b=$('reset');if(!b.dataset.s){b.dataset.s=1;b.textContent='Tap again to erase everything';return}Object.assign(S,{stars:0,ms:0,g:{},done:[],streak:0,last:''});fix();save();parents()};
+          let t0=Date.now();
+          setInterval(()=>{if(!$('play').hidden&&!document.hidden&&$('winOv').hidden){S.ms+=5000;save()}if(S.lim&&$('restOv').hidden&&$('parOv').hidden&&$('gateOv').hidden&&($('play').hidden||!$('winOv').hidden)&&Date.now()-t0>S.lim*60000){$('winOv').hidden=true;view('home');$('restL').textContent=loc(X.rest);$('restOv').hidden=false;say('Time to rest your eyes',X.rest)}},5000);
+          $('restGo').onclick=()=>gate(()=>{$('restOv').hidden=true;t0=Date.now()});
+          let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden){hid=Date.now();hush()}else if(Date.now()-hid>600000&&$('restOv').hidden)t0=Date.now()});
+          window.appBack=()=>{if(!$('gateOv').hidden){$('gateOv').hidden=true;return'stay'}if(!$('parOv').hidden){$('parX').click();return'stay'}if(!$('restOv').hidden)return'exit';if(!$('winOv').hidden){$('winOv').hidden=true;view('home');return'stay'}if(!$('hiOv').hidden||!$('home').hidden)return'exit';goBack();return'stay'};
+          view('home');
+          if(!S.lang){let p={lang:'hi'};S.lang='hi';home();chips('hiLang',LL,'lang',home);$('hiOv').hidden=false;$('hiGo').onclick=()=>{S.name=$('nm').value.trim();save();$('hiOv').hidden=true;t0=Date.now();home();say(`Welcome${S.name?', '+S.name:''}! Tap a place to play.`,h('खेलने के लिए कोई जगह चुनो।','રમવા માટે કોઈ જગ્યા પસંદ કરો.','खेळायला एक जागा निवडा.'))}}
+          }
+          </script>
+          </body>
+          </html>
+          KHEL_END
+          python3 tools/fonts.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add Khel Nagar app"
+          git push || echo "::warning::Files were not saved to the repository, but the APK is still built."
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Use the update key if it was added
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No update key added. The APK works, but later builds cannot install over it."
+          fi
+      - run: gradle assembleRelease --no-daemon
+      - run: cp app/build/outputs/apk/release/app-release.apk KhelNagar.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KhelNagar-apk
+          path: KhelNagar.apk
